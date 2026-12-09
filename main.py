@@ -1,47 +1,56 @@
 #!/usr/bin/env python3
-"""Write the entry for make.fun's "Friday 5 PM Hotfix" bounty.
+"""Write one git commit subject line to the gate's entry file.
 
-The gate accepts one UTF-8 text of 1 to 100 characters that is not only white
-space, written to /output/entry.txt. The task asks for one git commit subject
-line, so this program also refuses a trailing period and any second line.
+make.fun's Friday 5 PM Hotfix bounty takes a single UTF-8 text of 1 to 100
+characters that is not only white space. Because the text is a commit subject,
+this program also refuses anything that ends in a period.
 """
 
 import os
 import sys
 
-COMMIT_LINE = "fix: empty cart 500 — patched, deployed, home by six"
+LINE = "fix: empty cart 500 — patched, deployed, home by six"
+LIMIT = 100
+DEFAULT_DIR = "/output"
 
-MAX_CHARS = 100
+
+class GateError(Exception):
+    """Raised when a candidate line would not pass the gate."""
 
 
-def entry_line(message: str) -> str:
-    """Hold the message to the gate: one line, 1..100 characters, no final period."""
-    line = " ".join(message.split())
-    if not line:
-        raise ValueError("the entry is empty")
-    if len(line) > MAX_CHARS:
-        raise ValueError(f"the entry is {len(line)} characters, over {MAX_CHARS}")
-    if line.endswith("."):
-        raise ValueError("a commit subject line does not end with a period")
-    return line
+def checked(text: str) -> str:
+    cleaned = " ".join(text.split())
+    if not cleaned:
+        raise GateError("nothing but white space")
+    if len(cleaned) > LIMIT:
+        raise GateError("%d characters, the gate allows %d" % (len(cleaned), LIMIT))
+    if text.count("\n"):
+        raise GateError("a commit subject is one line, not %d" % text.count("\n"))
+    if cleaned.endswith("."):
+        raise GateError("a subject line does not end with a period")
+    return cleaned
+
+
+def write_entry(line: str, directory: str) -> str:
+    os.makedirs(directory, exist_ok=True)
+    target = os.path.join(directory, "entry.txt")
+    with open(target, "w", encoding="utf-8") as handle:
+        handle.write(line)
+    return target
 
 
 def main() -> int:
+    directory = os.environ.get("MAKEFUN_OUTPUT_DIR", DEFAULT_DIR)
     try:
-        line = entry_line(COMMIT_LINE)
-    except ValueError as problem:
-        print(f"invalid entry: {problem}", file=sys.stderr)
+        line = checked(LINE)
+    except GateError as problem:
+        print("refused: %s" % problem, file=sys.stderr)
         return 1
 
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, "entry.txt")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(line)
-
-    print(f"wrote {len(line)} characters to {path}")
+    target = write_entry(line, directory)
+    print("wrote %d characters to %s" % (len(line), target))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
